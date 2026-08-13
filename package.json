@@ -1,0 +1,15 @@
+{
+  "name": "grench-arena",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Гонка в глубину — пошаговый данж на двоих, где каждым игроком управляет человек, а за его плечом стоят два Клода",
+  "type": "module",
+  "scripts": {
+    "peek": "node master/peek.mjs",
+    "act": "node master/act.mjs"
+  },
+  "dependencies": {
+    "mqtt": "^5.10.1",
+    "puppeteer-core": "^25.6.0"
+  }
+}

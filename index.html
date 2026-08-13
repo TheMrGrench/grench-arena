@@ -1,0 +1,860 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ГОНКА В ГЛУБИНУ</title>
+<style>
+  :root{
+    --bg:#0b0a0e; --ink:#e8e0d4; --dim:#8b8175; --gold:#e3b04b; --blood:#c8433a;
+    --mana-a:#5ec8e5; --mana-d:#c05ce0; --ok:#7bc36a; --panel:rgba(20,17,22,.82);
+    --edge:rgba(227,176,75,.18);
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--ink);
+    font-family:"Geist","Inter",system-ui,-apple-system,sans-serif;
+    -webkit-font-smoothing:antialiased}
+  #stage{position:fixed;inset:0}
+  canvas{display:block;width:100%;height:100%;image-rendering:auto}
+
+  .panel{position:fixed;background:var(--panel);border:1px solid var(--edge);
+    border-radius:14px;backdrop-filter:blur(14px) saturate(1.2);
+    -webkit-backdrop-filter:blur(14px) saturate(1.2);padding:12px 14px}
+
+  /* ---- левый борт: ты ---- */
+  #me{left:16px;top:16px;width:250px}
+  .name{font-size:13px;letter-spacing:.14em;text-transform:uppercase;color:var(--gold);
+    display:flex;justify-content:space-between;align-items:baseline;line-height:1}
+  .name small{color:var(--dim);letter-spacing:.06em;font-size:11px}
+  .bar{height:9px;border-radius:5px;background:rgba(255,255,255,.07);overflow:hidden;margin-top:9px;position:relative}
+  .bar i{display:block;height:100%;border-radius:5px;transition:width .28s cubic-bezier(.3,1.4,.5,1)}
+  .bar .shield{position:absolute;top:0;left:0;height:100%;background:rgba(94,200,229,.5);border-radius:5px}
+  .hpfill{background:linear-gradient(90deg,#8e2f2a,#c8433a)}
+  .row{display:flex;justify-content:space-between;font-size:11px;color:var(--dim);margin-top:6px;line-height:1}
+  .ap{display:flex;gap:5px;margin-top:11px}
+  .ap b{width:22px;height:7px;border-radius:4px;background:rgba(255,255,255,.09);transition:background .18s}
+  .ap b.on{background:var(--gold);box-shadow:0 0 9px rgba(227,176,75,.55)}
+  .stats{display:flex;gap:14px;margin-top:11px;font-size:12px;color:var(--dim);line-height:1}
+  .stats span b{color:var(--ink);font-weight:600}
+  #buffs{display:flex;flex-wrap:wrap;gap:5px;margin-top:11px;min-height:19px}
+  .buff{font-size:10px;padding:3px 7px;border-radius:6px;letter-spacing:.05em;line-height:1}
+  .buff.good{background:rgba(94,200,229,.16);color:#9adcf0;border:1px solid rgba(94,200,229,.3)}
+  .buff.bad{background:rgba(192,92,224,.16);color:#dba6ef;border:1px solid rgba(192,92,224,.3)}
+
+  /* ---- правый борт: соперник ---- */
+  #foe{right:16px;top:16px;width:230px}
+  #foe .name{color:#b9a8c9}
+  .race{margin-top:12px}
+  .race .track{height:5px;background:rgba(255,255,255,.07);border-radius:3px;position:relative}
+  .race .track i{position:absolute;top:50%;width:11px;height:11px;border-radius:50%;
+    transform:translate(-50%,-50%);transition:left .5s cubic-bezier(.3,1.2,.5,1)}
+  .race .me{background:var(--gold);box-shadow:0 0 10px rgba(227,176,75,.7)}
+  .race .them{background:#a678c4;box-shadow:0 0 10px rgba(166,120,196,.7)}
+  .race .lbl{display:flex;justify-content:space-between;font-size:10px;color:var(--dim);
+    margin-top:9px;letter-spacing:.05em}
+
+  /* ---- мана мастеров ---- */
+  #gods{left:50%;top:16px;transform:translateX(-50%);display:flex;gap:22px;padding:9px 18px}
+  .god{text-align:center;min-width:118px}
+  .god .who{font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--dim)}
+  .god .orbs{display:flex;gap:3px;justify-content:center;margin-top:7px}
+  .god .orbs b{width:6px;height:6px;border-radius:50%;background:rgba(255,255,255,.1);transition:.2s}
+  .god.angel .orbs b.on{background:var(--mana-a);box-shadow:0 0 7px var(--mana-a)}
+  .god.demon .orbs b.on{background:var(--mana-d);box-shadow:0 0 7px var(--mana-d)}
+  .god.angel .who{color:var(--mana-a)}
+  .god.demon .who{color:var(--mana-d)}
+  .sep{width:1px;background:var(--edge)}
+
+  /* ---- лог ---- */
+  #log{left:16px;bottom:16px;width:340px;max-height:172px;overflow:hidden;
+    display:flex;flex-direction:column-reverse;gap:5px;font-size:12px;padding:11px 13px}
+  #log div{opacity:.5;line-height:1.35}
+  #log div:first-child{opacity:1}
+  .l-god{color:var(--mana-a)} .l-evil{color:var(--mana-d)}
+  .l-hit{color:#e0857c} .l-good{color:var(--ok)} .l-sys{color:var(--dim)}
+
+  /* ---- подсказка ---- */
+  #keys{right:16px;bottom:16px;font-size:11px;color:var(--dim);line-height:1.7;padding:10px 13px}
+  #keys b{color:var(--ink);font-weight:600}
+
+  /* ---- тосты вмешательств ---- */
+  #toasts{position:fixed;left:50%;top:92px;transform:translateX(-50%);
+    display:flex;flex-direction:column;align-items:center;gap:8px;pointer-events:none;z-index:40}
+  .toast{padding:9px 20px;border-radius:11px;font-size:14px;letter-spacing:.02em;
+    animation:pop 4.4s cubic-bezier(.2,1.3,.4,1) forwards;white-space:nowrap;
+    backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+  .toast.good{background:rgba(94,200,229,.15);border:1px solid rgba(94,200,229,.42);color:#a9e4f5;
+    box-shadow:0 0 28px rgba(94,200,229,.22)}
+  .toast.bad{background:rgba(192,92,224,.15);border:1px solid rgba(192,92,224,.42);color:#e0b0f2;
+    box-shadow:0 0 28px rgba(192,92,224,.22)}
+  @keyframes pop{
+    0%{opacity:0;transform:translateY(-14px) scale(.9)}
+    9%{opacity:1;transform:translateY(0) scale(1)}
+    82%{opacity:1;transform:translateY(0) scale(1)}
+    100%{opacity:0;transform:translateY(-8px) scale(.97)}}
+
+  /* ---- оверлеи ---- */
+  .over{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;
+    background:rgba(9,8,11,.9);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);z-index:60}
+  .card{width:430px;padding:34px;text-align:center;background:var(--panel);
+    border:1px solid var(--edge);border-radius:20px}
+  .card h1{font-size:25px;letter-spacing:.2em;color:var(--gold);font-weight:600;line-height:1.2}
+  .card p{color:var(--dim);font-size:13px;margin-top:13px;line-height:1.6}
+  .card input{width:100%;margin-top:20px;padding:12px 15px;border-radius:11px;
+    background:rgba(255,255,255,.05);border:1px solid var(--edge);color:var(--ink);
+    font-size:15px;font-family:inherit;outline:none;text-align:center}
+  .card input:focus{border-color:var(--gold)}
+  .slots{display:flex;gap:11px;margin-top:15px}
+  .slot{flex:1;padding:13px;border-radius:11px;border:1px solid var(--edge);cursor:pointer;
+    background:rgba(255,255,255,.03);transition:.16s;font-size:13px}
+  .slot:hover{background:rgba(255,255,255,.07)}
+  .slot.sel{border-color:var(--gold);background:rgba(227,176,75,.12);color:var(--gold)}
+  .slot small{display:block;color:var(--dim);font-size:10px;margin-top:5px;letter-spacing:.05em}
+  .btn{margin-top:22px;width:100%;padding:14px;border-radius:11px;border:1px solid var(--gold);
+    background:rgba(227,176,75,.14);color:var(--gold);font-size:14px;letter-spacing:.16em;
+    text-transform:uppercase;cursor:pointer;font-family:inherit;transition:.16s}
+  .btn:hover{background:rgba(227,176,75,.26)}
+  .btn:disabled{opacity:.4;cursor:default}
+  #netdot{display:inline-block;width:7px;height:7px;border-radius:50%;background:#8b8175;margin-right:7px}
+  #netdot.on{background:var(--ok);box-shadow:0 0 8px var(--ok)}
+  .hidden{display:none !important}
+  #endcard h1{font-size:31px}
+  #endcard.win h1{color:var(--gold)}
+  #endcard.lose h1{color:#a678c4}
+</style>
+</head>
+<body>
+<div id="stage"><canvas id="cv"></canvas></div>
+
+<div class="panel" id="me">
+  <div class="name"><span id="myname">—</span><small id="mydepth">глубина 0</small></div>
+  <div class="bar"><i class="hpfill" id="hpbar" style="width:100%"></i><span class="shield" id="shbar" style="width:0"></span></div>
+  <div class="row"><span id="hptxt">100 / 100</span><span id="shtxt"></span></div>
+  <div class="ap" id="apwrap"></div>
+  <div class="stats">
+    <span>урон <b id="stdmg">6</b></span>
+    <span>зелья <b id="stpot">2</b></span>
+    <span>убито <b id="stkill">0</b></span>
+  </div>
+  <div id="buffs"></div>
+</div>
+
+<div class="panel" id="foe">
+  <div class="name"><span id="foename">ждём соперника</span><small id="foedepth">—</small></div>
+  <div class="bar"><i id="foehp" style="width:0;background:linear-gradient(90deg,#5b3a72,#a678c4)"></i></div>
+  <div class="row"><span id="foehptxt">не в сети</span></div>
+  <div class="race">
+    <div class="track"><i class="me" id="dotme" style="left:0"></i><i class="them" id="dotthem" style="left:0"></i></div>
+    <div class="lbl"><span>вход</span><span>ЛОГОВО</span></div>
+  </div>
+</div>
+
+<div class="panel" id="gods">
+  <div class="god angel">
+    <div class="who">твой ангел</div>
+    <div class="orbs" id="orbA"></div>
+  </div>
+  <div class="sep"></div>
+  <div class="god demon">
+    <div class="who">чужой демон</div>
+    <div class="orbs" id="orbD"></div>
+  </div>
+</div>
+
+<div class="panel" id="log"></div>
+
+<div class="panel" id="keys">
+  <b>WASD</b> / стрелки — шаг (1 ОД)<br>
+  идти в моба — удар (2 ОД)<br>
+  <b>ПРОБЕЛ</b> — ждать · <b>ENTER</b> — конец хода<br>
+  <b>H</b> — зелье · <b>TAB</b> — карта<br>
+  <span style="opacity:.6">канал: <span id="broker">…</span></span>
+</div>
+
+<div id="toasts"></div>
+
+<div class="over" id="start">
+  <div class="card">
+    <h1>ГОНКА В ГЛУБИНУ</h1>
+    <p>Один данж на двоих. Кто первым дойдёт до логова и завалит Костолома — тот выиграл.<br>
+       За твоим плечом стоит твой Клод. Напротив — чужой.</p>
+    <input id="nick" maxlength="14" placeholder="твоё имя" autocomplete="off">
+    <div class="slots">
+      <div class="slot" data-slot="p1">ПЕРВЫЙ<small>левый факел</small></div>
+      <div class="slot" data-slot="p2">ВТОРОЙ<small>правый факел</small></div>
+    </div>
+    <button class="btn" id="go" disabled><span id="netdot"></span><span id="gotxt">соединяюсь…</span></button>
+  </div>
+</div>
+
+<div class="over hidden" id="end">
+  <div class="card" id="endcard">
+    <h1 id="endttl">—</h1>
+    <p id="endsub"></p>
+    <button class="btn" onclick="location.reload()">заново</button>
+  </div>
+</div>
+
+<script src="https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js"></script>
+<script>
+"use strict";
+/* ══════════════════════════════════════════════════════════════
+   ГОНКА В ГЛУБИНУ — пошаговый данж на двоих.
+   Оба клиента генерят ОДИН И ТОТ ЖЕ данж из общего сида и бегут
+   свой инстанс. Через MQTT летят снапшоты (призрак соперника)
+   и вмешательства мастеров.
+   ══════════════════════════════════════════════════════════════ */
+
+/* ---------- конфиг мира ---------- */
+/* Код комнаты лежит в репозитории, а репозиторий публичный — поэтому его
+   можно перебить через ссылку: ...#room=своё-слово&slot=p1
+   Тогда о вашей комнате знают только те, кому вы дали ссылку. */
+const HASH     = new URLSearchParams(location.hash.slice(1));
+const ROOM_ID  = HASH.get("room") || "gr3b9ae8c8867bb6e4db";
+const BROKERS  = ["wss://broker.emqx.io:8084/mqtt",
+                  "wss://test.mosquitto.org:8081/mqtt",
+                  "wss://broker.hivemq.com:8884/mqtt"];
+const BASE     = "grench-arena/v2/" + ROOM_ID;
+
+const TILE = 30, ROOMS = 9, VIEW = 7.5;
+const MANA_MAX = 12, MANA_TICK = 8000;   // +1 мана каждые 8 сек, потолок 12
+const AP_BASE = 4, MOVE_COST = 1, HIT_COST = 2;
+
+/* ---------- seeded RNG ---------- */
+function hash32(str){let h=2166136261>>>0;for(let i=0;i<str.length;i++){h^=str.charCodeAt(i);h=Math.imul(h,16777619)>>>0}return h>>>0}
+function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+const RND = mulberry32(hash32(ROOM_ID));
+const ri = (a,b)=>a+Math.floor(RND()*(b-a+1));
+
+/* ---------- генерация данжа (одинаковая у обоих) ---------- */
+const MOBKINDS = [
+  {t:"rat",   g:"r", hp:9,  dmg:3, spd:1, col:"#9a8b6f", nm:"крыса"},
+  {t:"bat",   g:"v", hp:7,  dmg:3, spd:2, col:"#7f6f9a", nm:"нетопырь"},
+  {t:"skel",  g:"s", hp:16, dmg:5, spd:1, col:"#c3bfae", nm:"скелет"},
+  {t:"ghoul", g:"g", hp:22, dmg:7, spd:1, col:"#6f9a7a", nm:"упырь"},
+  {t:"ogre",  g:"O", hp:34, dmg:11,spd:1, col:"#a0724a", nm:"огр"},
+];
+const H = 34;
+let W = 0;   // считается по фактической геометрии: комнаты случайного размера,
+             // и захардкоженная ширина обрезала последнюю (босс уезжал за край)
+
+function genDungeon(){
+  const rooms = [];
+  let cx = 4;
+  for(let i=0;i<ROOMS;i++){
+    const last = i===ROOMS-1;
+    const rw = last?15:ri(8,11), rh = last?13:ri(6,9);
+    const ry = Math.max(2, Math.min(H-rh-2, Math.floor(H/2-rh/2)+ (i? ri(-6,6):0)));
+    rooms.push({x:cx, y:ry, w:rw, h:rh, i, boss:last});
+    cx += rw + ri(4,6);
+  }
+  const lastR = rooms[ROOMS-1];
+  W = lastR.x + lastR.w + 4;
+  const tiles = new Uint8Array(W*H);            // 0 стена, 1 пол, 2 дверь, 3 пол логова
+  for(const r of rooms)
+    for(let y=r.y;y<r.y+r.h;y++)
+      for(let x=r.x;x<r.x+r.w;x++) tiles[y*W+x] = r.boss?3:1;
+  // коридоры: Г-образные, между центрами
+  for(let i=1;i<rooms.length;i++){
+    const a=rooms[i-1], b=rooms[i];
+    const ay=a.y+(a.h>>1), by=b.y+(b.h>>1);
+    const ax=a.x+a.w-1,   bx=b.x;
+    const mid = ax + Math.max(2, Math.floor((bx-ax)/2));
+    for(let x=ax;x<=mid;x++)  if(!tiles[ay*W+x]) tiles[ay*W+x]=1;
+    for(let y=Math.min(ay,by);y<=Math.max(ay,by);y++) if(!tiles[y*W+mid]) tiles[y*W+mid]=1;
+    for(let x=mid;x<=bx;x++)  if(!tiles[by*W+x]) tiles[by*W+x]=1;
+    // дверь на входе в комнату — её и запирает демон
+    tiles[by*W+bx] = 2;
+    rooms[i].doorX = bx; rooms[i].doorY = by;
+  }
+  return {tiles, rooms};
+}
+const DUN = genDungeon();
+const at = (x,y)=> (x<0||y<0||x>=W||y>=H) ? 0 : DUN.tiles[y*W+x];
+const walkable = (x,y)=>{const t=at(x,y); if(t===0) return false;
+  if(t===2 && G && G.locked.has(x+","+y)) return false; return true};
+const roomAt = (x,y)=> DUN.rooms.find(r=> x>=r.x&&x<r.x+r.w&&y>=r.y&&y<r.y+r.h);
+
+/* ---------- начальная популяция (тоже из общего сида) ---------- */
+function spawnWorld(){
+  const mobs=[], chests=[];
+  DUN.rooms.forEach((r,i)=>{
+    if(i===0) return;
+    if(r.boss){
+      mobs.push({...MOBKINDS[4], x:r.x+r.w-4, y:r.y+(r.h>>1), hp:150, maxhp:150, dmg:16,
+                 boss:true, g:"К", col:"#e3b04b", nm:"Костолом", spd:1, id:"boss"});
+      for(let k=0;k<3;k++) mobs.push(mk(3, r.x+3+k*3, r.y+2+k*3));
+      return;
+    }
+    const n = 1 + Math.floor(i*0.7);
+    for(let k=0;k<n;k++){
+      const lvl = Math.min(4, Math.floor(RND()*Math.min(5, 1+i*0.6)));
+      mobs.push(mk(lvl, r.x+ri(1,r.w-2), r.y+ri(1,r.h-2)));
+    }
+    if(RND()<0.75) chests.push({x:r.x+ri(1,r.w-2), y:r.y+ri(1,r.h-2), kind: RND()<0.45?"dmg":"pot"});
+  });
+  return {mobs, chests};
+}
+let MOBID = 0;
+function mk(lvl,x,y){const k=MOBKINDS[Math.max(0,Math.min(4,lvl))];
+  return {...k, x, y, maxhp:k.hp, id:"m"+(MOBID++)}}
+
+/* ---------- состояние ---------- */
+let G = null, NET = null, SLOT = null, ME = "";
+function newGame(){
+  const w = spawnWorld();
+  const r0 = DUN.rooms[0];
+  return {
+    p:{x:r0.x+1, y:r0.y+(r0.h>>1), hp:100, maxhp:100, dmg:6, potions:2, kills:0},
+    ap: AP_BASE, mobs:w.mobs, chests:w.chests, traps:[],
+    fx:{shield:0, shieldTurns:0, bless:0, haste:0, curse:0, dark:0, enrage:0},
+    seen:new Set(), vis:new Set(), locked:new Map(),
+    depth:0, turn:0, dead:false, won:false, busy:false,
+    manaA:4, manaD:4, seenCmds:new Set(),
+    foe:{on:false, name:"", hp:0, maxhp:100, depth:0, x:-99, y:-99, won:false},
+    rx:0, ry:0, shake:0, floats:[], flash:0, flashCol:"",
+  };
+}
+
+/* ---------- видимость ---------- */
+function los(x0,y0,x1,y1){
+  let dx=Math.abs(x1-x0), dy=Math.abs(y1-y0), sx=x0<x1?1:-1, sy=y0<y1?1:-1, err=dx-dy, x=x0, y=y0;
+  for(let i=0;i<64;i++){
+    if(x===x1&&y===y1) return true;
+    if(!(x===x0&&y===y0) && at(x,y)===0) return false;
+    const e2=2*err;
+    if(e2>-dy){err-=dy;x+=sx}
+    if(e2< dx){err+=dx;y+=sy}
+  }
+  return false;
+}
+function recompute(){
+  const R = G.fx.dark>0 ? 3 : 7.2;
+  G.vis = new Set();
+  const {x:px,y:py} = G.p;
+  for(let y=Math.max(0,py-8);y<=Math.min(H-1,py+8);y++)
+    for(let x=Math.max(0,px-9);x<=Math.min(W-1,px+9);x++){
+      if(Math.hypot(x-px,y-py)>R) continue;
+      if(!los(px,py,x,y)) continue;
+      const k=x+","+y; G.vis.add(k); G.seen.add(k);
+    }
+  const r = roomAt(px,py);
+  if(r && r.i>G.depth){ G.depth=r.i; log("Комната "+r.i+(r.boss?" — ЛОГОВО":""),"l-sys"); }
+}
+
+/* ---------- лог / тосты / цифры ---------- */
+const logEl=document.getElementById("log");
+function log(t,c){const d=document.createElement("div");d.className=c||"";d.textContent=t;
+  logEl.prepend(d); while(logEl.children.length>7) logEl.lastChild.remove()}
+function toast(t,good){const d=document.createElement("div");d.className="toast "+(good?"good":"bad");
+  d.textContent=t;document.getElementById("toasts").appendChild(d);setTimeout(()=>d.remove(),4400)}
+function fl(x,y,txt,col){G.floats.push({x,y,txt,col,t:0})}
+
+/* ---------- бой ---------- */
+function dmgMob(m,amount){
+  m.hp-=amount; fl(m.x,m.y,"-"+amount,"#ffd9a0");
+  if(m.hp<=0){
+    G.mobs=G.mobs.filter(o=>o!==m); G.p.kills++;
+    G.p.maxhp+=2; G.p.hp=Math.min(G.p.maxhp,G.p.hp+2);
+    log("† "+m.nm+" повержен","l-good");
+    if(m.boss){ G.won=true; endGame(true); }
+  }
+}
+function hurtMe(amount,src){
+  if(G.fx.shield>0){
+    const ab=Math.min(G.fx.shield,amount); G.fx.shield-=ab; amount-=ab;
+    if(ab) fl(G.p.x,G.p.y,"щит "+ab,"#9adcf0");
+  }
+  if(amount<=0) return;
+  G.p.hp-=amount; G.shake=Math.min(11,4+amount*.35);
+  fl(G.p.x,G.p.y,"-"+amount,"#ff8b80");
+  if(G.p.hp<=0) die(src);
+}
+function die(src){
+  if(G.dying) return;            // штрафные ходы не должны убивать повторно
+  G.dying = true;
+  const r = DUN.rooms[Math.max(0,G.depth)];
+  G.p.hp = Math.max(1,Math.round(G.p.maxhp*0.5));
+  G.p.x = r.x+1; G.p.y = r.y+(r.h>>1);
+  G.mobs.filter(m=>!m.boss && Math.hypot(m.x-G.p.x,m.y-G.p.y)<4).forEach(m=>{
+    m.x += m.x>G.p.x?4:-4;
+  });
+  G.fx.shield=0; G.fx.shieldTurns=0;
+  log("Ты пал ("+(src||"?")+"). Оттащило ко входу, −2 хода.","l-hit");
+  toast("СМЕРТЬ — назад ко входу",false);
+  for(let i=0;i<2;i++) mobsTurn(true);
+  G.p.hp = Math.max(1, G.p.hp);
+  G.dying = false;
+  G.ap=apMax(); recompute();
+}
+const apMax = ()=> Math.max(1, AP_BASE + (G.fx.haste>0?2:0) - (G.fx.curse>0?1:0));
+const myDmg = ()=> Math.round(G.p.dmg * (G.fx.bless>0?1.5:1));
+
+/* ---------- ход игрока ---------- */
+function tryMove(dx,dy){
+  if(G.dead||G.won||G.busy) return;
+  const nx=G.p.x+dx, ny=G.p.y+dy;
+  const m = G.mobs.find(o=>o.x===nx&&o.y===ny);
+  if(m){
+    if(G.ap<HIT_COST){ log("Не хватает ОД на удар","l-sys"); return }
+    G.ap-=HIT_COST; dmgMob(m,myDmg()); G.shake=Math.max(G.shake,2.5);
+    afterAct(); return;
+  }
+  if(!walkable(nx,ny)){
+    if(at(nx,ny)===2) log("Дверь заперта чужой волей","l-evil");
+    return;
+  }
+  if(G.ap<MOVE_COST) return;
+  G.ap-=MOVE_COST; G.p.x=nx; G.p.y=ny;
+  const tr = G.traps.find(t=>t.x===nx&&t.y===ny);
+  if(tr){ G.traps=G.traps.filter(t=>t!==tr); hurtMe(9,"ловушка"); log("Ловушка!","l-hit") }
+  const ch = G.chests.find(c=>c.x===nx&&c.y===ny);
+  if(ch){
+    G.chests=G.chests.filter(c=>c!==ch);
+    if(ch.kind==="dmg"){G.p.dmg+=2; log("Сундук: оружие острее (+2 урона)","l-good"); fl(nx,ny,"+2 урон","#e3b04b")}
+    else {G.p.potions++; log("Сундук: зелье","l-good"); fl(nx,ny,"+зелье","#7bc36a")}
+  }
+  afterAct();
+}
+function drink(){
+  if(G.busy||G.p.potions<1||G.p.hp>=G.p.maxhp) return;
+  G.p.potions--; const h=Math.round(G.p.maxhp*0.45);
+  G.p.hp=Math.min(G.p.maxhp,G.p.hp+h); fl(G.p.x,G.p.y,"+"+h,"#7bc36a");
+  log("Зелье: +"+h+" ОЗ","l-good"); G.ap=Math.max(0,G.ap-1); afterAct();
+}
+function afterAct(){ recompute(); if(G.ap<=0) endTurn(); push(); }
+function endTurn(){
+  if(G.busy||G.dead||G.won) return;
+  G.busy=true;
+  mobsTurn(false);
+  G.turn++;
+  for(const k of ["bless","haste","curse","dark","enrage","shieldTurns"])
+    if(G.fx[k]>0 && --G.fx[k]===0 && k==="shieldTurns") G.fx.shield=0;
+  G.ap = apMax(); recompute(); push(); G.busy=false;
+}
+
+/* ---------- ход мобов ---------- */
+function mobsTurn(silent){
+  const occupied = new Set(G.mobs.map(m=>m.x+","+m.y));
+  for(const m of G.mobs){
+    const d = Math.hypot(m.x-G.p.x, m.y-G.p.y);
+    const aggro = m.hunter ? 99 : (m.boss ? 9 : 7);
+    if(d>aggro) continue;
+    const steps = (G.fx.enrage>0 ? m.spd+1 : m.spd);
+    for(let s=0;s<steps;s++){
+      const dd = Math.hypot(m.x-G.p.x, m.y-G.p.y);
+      if(dd<1.5){
+        hurtMe(m.dmg + (G.fx.enrage>0 ? Math.ceil(m.dmg*0.8) : 0), m.nm);
+        break;
+      }
+      const sx=Math.sign(G.p.x-m.x), sy=Math.sign(G.p.y-m.y);
+      const cands = Math.abs(G.p.x-m.x)>Math.abs(G.p.y-m.y)
+        ? [[sx,0],[0,sy],[sx,sy]] : [[0,sy],[sx,0],[sx,sy]];
+      let moved=false;
+      for(const [ax,ay] of cands){
+        const nx=m.x+ax, ny=m.y+ay, key=nx+","+ny;
+        if((ax||ay) && walkable(nx,ny) && !occupied.has(key) && !(nx===G.p.x&&ny===G.p.y)){
+          occupied.delete(m.x+","+m.y); m.x=nx; m.y=ny; occupied.add(key); moved=true; break;
+        }
+      }
+      if(!moved) break;
+    }
+  }
+}
+
+/* ══════════════════════════════════════════════════════════════
+   ВМЕШАТЕЛЬСТВА МАСТЕРОВ
+   ══════════════════════════════════════════════════════════════ */
+const POWERS = {
+  /* ангел — твой Клод, помогает тебе */
+  heal:   {side:"a", cost:3, run:()=>{const h=Math.round(G.p.maxhp*.4);G.p.hp=Math.min(G.p.maxhp,G.p.hp+h);
+            fl(G.p.x,G.p.y,"+"+h,"#7bc36a"); return "Исцеление +"+h+" ОЗ"}},
+  shield: {side:"a", cost:3, run:()=>{G.fx.shield=30;G.fx.shieldTurns=4; return "Щит: поглотит 30 урона"}},
+  bless:  {side:"a", cost:4, run:()=>{G.fx.bless=4; return "Благословение: +50% урона, 4 хода"}},
+  haste:  {side:"a", cost:4, run:()=>{G.fx.haste=3;G.ap+=2; return "Спешка: +2 ОД, 3 хода"}},
+  reveal: {side:"a", cost:2, run:()=>{const R=14;
+            for(let y=Math.max(0,G.p.y-R);y<=Math.min(H-1,G.p.y+R);y++)
+              for(let x=Math.max(0,G.p.x-R);x<=Math.min(W-1,G.p.x+R);x++)
+                if(at(x,y)) G.seen.add(x+","+y);
+            return "Прозрение: карта раскрыта"}},
+  cleanse:{side:"a", cost:2, run:()=>{G.fx.curse=0;G.fx.dark=0;G.fx.enrage=0;
+            G.traps=G.traps.filter(t=>Math.hypot(t.x-G.p.x,t.y-G.p.y)>6);
+            return "Очищение: порча снята"}},
+  gift:   {side:"a", cost:5, run:()=>{const s=freeCell(2); if(!s) return null;
+            G.chests.push({x:s.x,y:s.y,kind:RND()<.5?"dmg":"pot"}); return "Дар: сундук рядом"}},
+  smite:  {side:"a", cost:6, run:()=>{let n=0;
+            G.mobs=G.mobs.filter(m=>{const near=!m.boss&&Math.hypot(m.x-G.p.x,m.y-G.p.y)<=3.5;
+              if(near){n++;fl(m.x,m.y,"☼","#ffe6a8")} return !near});
+            G.p.kills+=n; return n?("Кара небесная: испепелено "+n):null}},
+  /* демон — Клод соперника, гадит тебе */
+  spawn:  {side:"d", cost:4, run:()=>{let n=0;
+            for(let i=0;i<3;i++){const s=freeCell(4); if(!s) continue;
+              G.mobs.push(mk(Math.min(4,1+Math.floor(G.depth/2)), s.x, s.y)); n++}
+            return n?("Из тьмы лезет стая ("+n+")"):null}},
+  trap:   {side:"d", cost:2, run:()=>{let n=0;
+            for(let i=0;i<4;i++){const s=freeCell(5); if(!s) continue;
+              G.traps.push({x:s.x,y:s.y}); n++}
+            return n?("Пол утыкан ловушками ("+n+")"):null}},
+  curse:  {side:"d", cost:3, run:()=>{G.fx.curse=3;G.ap=Math.max(0,G.ap-1); return "Порча: −1 ОД, 3 хода"}},
+  dark:   {side:"d", cost:3, run:()=>{G.fx.dark=4; return "Тьма: обзор до 3 клеток"}},
+  lock:   {side:"d", cost:4, run:()=>{const nx=DUN.rooms.find(r=>r.i>G.depth&&r.doorX!=null);
+            if(!nx) return null; G.locked.set(nx.doorX+","+nx.doorY, G.turn+4);
+            return "Дверь впереди запечатана на 4 хода"}},
+  enrage: {side:"d", cost:5, run:()=>{G.fx.enrage=4; return "Ярость: твари быстрее и злее, 4 хода"}},
+  hunter: {side:"d", cost:7, run:()=>{const s=freeCell(6)||freeCell(9); if(!s) return null;
+            const h=mk(4,s.x,s.y); h.hunter=true; h.hp=h.maxhp=55; h.dmg=14; h.col="#c05ce0";
+            h.nm="Ловчий"; h.g="Ψ"; G.mobs.push(h); return "ЛОВЧИЙ вышел на след"}},
+  quake:  {side:"d", cost:6, run:()=>{const d=Math.max(1,Math.round(G.p.hp*.3));
+            G.p.hp=Math.max(1,G.p.hp-d); G.shake=13; fl(G.p.x,G.p.y,"-"+d,"#ff8b80");
+            return "Толчок: −"+d+" ОЗ"}},
+};
+function freeCell(rad){
+  for(let i=0;i<90;i++){
+    const a=RND()*Math.PI*2, r=1.6+RND()*rad;
+    const x=Math.round(G.p.x+Math.cos(a)*r), y=Math.round(G.p.y+Math.sin(a)*r);
+    if(!walkable(x,y)) continue;
+    if(x===G.p.x&&y===G.p.y) continue;
+    if(G.mobs.some(m=>m.x===x&&m.y===y)) continue;
+    if(G.traps.some(t=>t.x===x&&t.y===y)) continue;
+    return {x,y};
+  }
+  return null;
+}
+function applyPower(cmd){
+  if(!G || G.won || !cmd || !cmd.id || G.seenCmds.has(cmd.id)) return;
+  G.seenCmds.add(cmd.id);
+  const P = POWERS[cmd.power];
+  if(!P){ report(cmd,"нет такой способности"); return }
+  const pool = P.side==="a" ? "manaA" : "manaD";
+  if(G[pool] < P.cost){ report(cmd,"мало маны ("+G[pool]+"/"+P.cost+")"); return }
+  const res = P.run();
+  if(res===null){ report(cmd,"негде применить"); return }
+  G[pool] -= P.cost;
+  const good = P.side==="a";
+  toast((good?"✦ ":"✖ ")+res, good);
+  log((good?"Ангел: ":"Демон: ")+res, good?"l-god":"l-evil");
+  G.flash = 1; G.flashCol = good ? "94,200,229" : "192,92,224";
+  recompute(); push();
+  report(cmd,"ok: "+res);
+}
+function report(cmd,msg){
+  if(NET) NET.publish(BASE+"/log", JSON.stringify(
+    {slot:SLOT, cmd:cmd.power, by:cmd.by||"?", result:msg, t:Date.now()}));
+}
+
+/* ══════════════════════════════════════════════════════════════
+   СЕТЬ
+   ══════════════════════════════════════════════════════════════ */
+/* Брокеры перебираются СТРОГО по порядку, а не гонкой: оба клиента
+   обязаны сойтись на одном и том же, иначе играли бы в параллельных
+   вселенных — не видя ни друг друга, ни команд мастеров. */
+let BROKER_NAME = "";
+function connect(cb){
+  let i = 0;
+  (function tryNext(){
+    if(i >= BROKERS.length){ i = 0; setTimeout(tryNext, 4000); return }
+    const url = BROKERS[i++];
+    const c = mqtt.connect(url, {connectTimeout:6500, reconnectPeriod:0, keepalive:30});
+    let settled = false;
+    const fail = ()=>{ if(settled) return; settled=true; c.end(true); tryNext() };
+    c.on("error", fail);
+    c.on("close", fail);
+    c.on("connect", ()=>{
+      if(settled) return; settled = true;
+      NET = c; BROKER_NAME = url.split("//")[1].split(":")[0];
+      $("broker").textContent = BROKER_NAME;
+      c.on("close", ()=>{                      // связь порвалась — начинаем перебор заново
+        NET = null; $("broker").textContent = "переподключаюсь…";
+        setTimeout(()=>{ i = 0; settled = false; tryNext() }, 2000);
+      });
+      if(SLOT) subscribe();                    // партия уже идёт — переподписаться
+      cb(url);
+    });
+  })();
+}
+/* Брокер хранит retained-снапшоты вечно, поэтому при подписке первым делом
+   прилетает хвост ПРОШЛОЙ партии. Если в нём стоит won, новая игра мгновенно
+   кончалась бы поражением. Считаем вестью о победе только то, что пришло
+   заметно позже подписки — на часы машин не опираемся, они могут разъезжаться. */
+let subAt = 0;
+function subscribe(){
+  const foeSlot = SLOT==="p1" ? "p2" : "p1";
+  subAt = performance.now();
+  NET.subscribe([BASE+"/p/"+foeSlot, BASE+"/cmd/"+SLOT]);
+  NET.on("message",(t,raw)=>{
+    const body = raw.toString();
+    if(!body) return;                       // пустой retained — стёртый слот
+    let d; try{ d=JSON.parse(body) }catch(e){ return }
+    const fromRetainedTail = performance.now() - subAt < 1500;
+    if(t.endsWith("/p/"+foeSlot)){
+      G.foe = {on:true, name:d.name||"соперник", hp:d.hp, maxhp:d.maxhp,
+               depth:d.depth, x:d.x, y:d.y, won:!!d.won};
+      if(d.won && !G.won && !fromRetainedTail){ endGame(false) }
+    } else {
+      applyPower(d);        // команды мастеров не retained, хвоста у них нет
+    }
+  });
+}
+let lastPush=0;
+function push(force){
+  if(!NET||!G) return;
+  const now=Date.now(); if(!force && now-lastPush<450) return; lastPush=now;
+  NET.publish(BASE+"/p/"+SLOT, JSON.stringify({
+    name:ME, slot:SLOT, hp:Math.max(0,G.p.hp), maxhp:G.p.maxhp, x:G.p.x, y:G.p.y,
+    depth:G.depth, turn:G.turn, ap:G.ap, dmg:myDmg(), potions:G.p.potions, kills:G.p.kills,
+    mobsNear:G.mobs.filter(m=>Math.hypot(m.x-G.p.x,m.y-G.p.y)<8)
+                   .map(m=>({nm:m.nm,hp:m.hp,d:+Math.hypot(m.x-G.p.x,m.y-G.p.y).toFixed(1)})),
+    fx:{shield:G.fx.shield,bless:G.fx.bless,haste:G.fx.haste,curse:G.fx.curse,
+        dark:G.fx.dark,enrage:G.fx.enrage},
+    mana:{angel:G.manaA, demon:G.manaD}, traps:G.traps.length,
+    won:G.won, t:now
+  }),{retain:true});
+}
+setInterval(()=>push(true), 2500);
+setInterval(()=>{ if(!G||G.won) return;
+  G.manaA=Math.min(MANA_MAX,G.manaA+1); G.manaD=Math.min(MANA_MAX,G.manaD+1); }, MANA_TICK);
+
+/* ══════════════════════════════════════════════════════════════
+   РЕНДЕР
+   ══════════════════════════════════════════════════════════════ */
+const cv=document.getElementById("cv"), ctx=cv.getContext("2d");
+let DPR=1;
+function resize(){DPR=Math.min(2,devicePixelRatio||1);
+  cv.width=innerWidth*DPR; cv.height=innerHeight*DPR;
+  ctx.setTransform(DPR,0,0,DPR,0,0)}
+addEventListener("resize",resize); resize();
+
+let showMap=false;
+function draw(dt){
+  const w=innerWidth,h=innerHeight;
+  ctx.fillStyle="#0b0a0e"; ctx.fillRect(0,0,w,h);
+  if(!G) return;
+
+  // камера
+  const tgx=G.p.x*TILE, tgy=G.p.y*TILE;
+  G.rx += (tgx-G.rx)*Math.min(1,dt*9); G.ry += (tgy-G.ry)*Math.min(1,dt*9);
+  let shx=0,shy=0;
+  if(G.shake>0.1){ shx=(Math.random()-.5)*G.shake; shy=(Math.random()-.5)*G.shake; G.shake*=0.86 }
+  const sc = showMap ? Math.min(w/(W*TILE), h/(H*TILE))*0.95 : 1;
+  ctx.save();
+  if(showMap){ ctx.translate(w/2-W*TILE*sc/2, h/2-H*TILE*sc/2); ctx.scale(sc,sc) }
+  else ctx.translate(w/2-G.rx+shx, h/2-G.ry+shy);
+
+  const x0=showMap?0:Math.max(0,Math.floor((G.rx-w/2)/TILE)-1);
+  const x1=showMap?W:Math.min(W,Math.ceil((G.rx+w/2)/TILE)+1);
+  const y0=showMap?0:Math.max(0,Math.floor((G.ry-h/2)/TILE)-1);
+  const y1=showMap?H:Math.min(H,Math.ceil((G.ry+h/2)/TILE)+1);
+
+  // пол и стены
+  for(let y=y0;y<y1;y++) for(let x=x0;x<x1;x++){
+    const k=x+","+y, t=at(x,y);
+    if(t===0 || !G.seen.has(k)) continue;
+    const v=G.vis.has(k);
+    const px=x*TILE, py=y*TILE;
+    if(t===3){ ctx.fillStyle = v?"#33221a":"#1a1210" }
+    else if(t===2){ ctx.fillStyle = G.locked.has(k)? (v?"#4a2740":"#241522") : (v?"#332a20":"#1a1613") }
+    else { ctx.fillStyle = v?"#2b2622":"#161413" }
+    ctx.fillRect(px,py,TILE,TILE);
+    ctx.strokeStyle = v?"rgba(255,255,255,.05)":"rgba(255,255,255,.018)";
+    ctx.strokeRect(px+.5,py+.5,TILE-1,TILE-1);
+    if(t===2){
+      ctx.fillStyle = G.locked.has(k)?"#c05ce0":"#8b7355";
+      ctx.globalAlpha = v?1:.35;
+      ctx.fillRect(px+TILE*.42, py+2, TILE*.16, TILE-4);
+      ctx.globalAlpha=1;
+    }
+  }
+  // стены-грани (только рядом с известным полом)
+  for(let y=y0;y<y1;y++) for(let x=x0;x<x1;x++){
+    if(at(x,y)!==0) continue;
+    let near=false;
+    for(let d=0;d<4&&!near;d++){const nx=x+[1,-1,0,0][d], ny=y+[0,0,1,-1][d];
+      if(at(nx,ny)&&G.seen.has(nx+","+ny)) near=true}
+    if(!near) continue;
+    const v = G.vis.has((x+1)+","+y)||G.vis.has((x-1)+","+y)||G.vis.has(x+","+(y+1))||G.vis.has(x+","+(y-1));
+    ctx.fillStyle = v?"#413930":"#211e1b";
+    ctx.fillRect(x*TILE,y*TILE,TILE,TILE);
+  }
+
+  // тёплый свет факела — иначе подземелье читается как чёрная дыра
+  if(!showMap){
+    const cxp=G.p.x*TILE+TILE/2, cyp=G.p.y*TILE+TILE/2, lr=(G.fx.dark>0?3.4:7.6)*TILE;
+    const lg=ctx.createRadialGradient(cxp,cyp,0,cxp,cyp,lr);
+    lg.addColorStop(0,   "rgba(255,190,116,.13)");
+    lg.addColorStop(0.5, "rgba(255,150,80,.06)");
+    lg.addColorStop(1,   "rgba(0,0,0,0)");
+    ctx.globalCompositeOperation="lighter";
+    ctx.fillStyle=lg; ctx.fillRect(cxp-lr,cyp-lr,lr*2,lr*2);
+    ctx.globalCompositeOperation="source-over";
+  }
+
+  const glyph=(x,y,g,col,size,alpha)=>{
+    ctx.globalAlpha=alpha==null?1:alpha;
+    ctx.font="600 "+(size||19)+"px ui-monospace,SFMono-Regular,Menlo,monospace";
+    ctx.textAlign="center"; ctx.textBaseline="middle";
+    ctx.shadowColor=col; ctx.shadowBlur=13;
+    ctx.fillStyle=col; ctx.fillText(g, x*TILE+TILE/2, y*TILE+TILE/2+1);
+    ctx.shadowBlur=0; ctx.globalAlpha=1;
+  };
+
+  // сундуки / ловушки
+  for(const c of G.chests) if(G.seen.has(c.x+","+c.y)) glyph(c.x,c.y,"▣","#e3b04b",17,G.vis.has(c.x+","+c.y)?1:.35);
+  for(const t of G.traps) if(G.vis.has(t.x+","+t.y)) glyph(t.x,t.y,"҂","#c05ce0",16,.85);
+
+  // призрак соперника — виден всегда, он в том же данже
+  if(G.foe.on && G.foe.x>=0){
+    ctx.globalAlpha=.4; glyph(G.foe.x,G.foe.y,"@","#a678c4",20,.55); ctx.globalAlpha=1;
+    ctx.font="600 10px ui-monospace,monospace"; ctx.textAlign="center";
+    ctx.fillStyle="rgba(166,120,196,.65)";
+    ctx.fillText(G.foe.name, G.foe.x*TILE+TILE/2, G.foe.y*TILE-6);
+  }
+
+  // мобы
+  for(const m of G.mobs){
+    if(!G.vis.has(m.x+","+m.y)) continue;   // карта не даёт подглядывать за тварями
+    glyph(m.x,m.y,m.g,m.col, m.boss?25:19);
+    if(m.hp<m.maxhp){
+      const bw=TILE-8, f=Math.max(0,m.hp/m.maxhp);
+      ctx.fillStyle="rgba(0,0,0,.6)"; ctx.fillRect(m.x*TILE+4, m.y*TILE-3, bw, 3);
+      ctx.fillStyle=m.boss?"#e3b04b":"#c8433a"; ctx.fillRect(m.x*TILE+4, m.y*TILE-3, bw*f, 3);
+    }
+  }
+
+  // ты
+  const pcol = G.fx.bless>0 ? "#ffe08a" : "#e8e0d4";
+  if(G.fx.shield>0){
+    ctx.beginPath(); ctx.arc(G.p.x*TILE+TILE/2, G.p.y*TILE+TILE/2, TILE*.62, 0, 7);
+    ctx.strokeStyle="rgba(94,200,229,.5)"; ctx.lineWidth=2; ctx.stroke();
+  }
+  glyph(G.p.x, G.p.y, "@", pcol, 21);
+
+  // всплывающие цифры
+  for(const f of G.floats){
+    f.t+=dt; ctx.globalAlpha=Math.max(0,1-f.t/1.3);
+    ctx.font="700 13px ui-monospace,monospace"; ctx.textAlign="center";
+    ctx.fillStyle=f.col; ctx.shadowColor="#000"; ctx.shadowBlur=5;
+    ctx.fillText(f.txt, f.x*TILE+TILE/2, f.y*TILE+6-f.t*26);
+    ctx.shadowBlur=0; ctx.globalAlpha=1;
+  }
+  G.floats=G.floats.filter(f=>f.t<1.3);
+  ctx.restore();
+
+  // виньетка-факел
+  if(!showMap){
+    const g=ctx.createRadialGradient(w/2,h/2, G.fx.dark>0?70:210, w/2,h/2, Math.max(w,h)*.62);
+    g.addColorStop(0,"rgba(0,0,0,0)"); g.addColorStop(1,"rgba(0,0,0,.8)");
+    ctx.fillStyle=g; ctx.fillRect(0,0,w,h);
+  }
+  // вспышка вмешательства
+  if(G.flash>0.01){
+    ctx.fillStyle="rgba("+G.flashCol+","+(G.flash*.16)+")"; ctx.fillRect(0,0,w,h);
+    G.flash*=0.93;
+  }
+}
+
+/* ---------- HUD ---------- */
+const $=id=>document.getElementById(id);
+function hud(){
+  if(!G) return;
+  $("myname").textContent=ME;
+  $("mydepth").textContent="глубина "+G.depth+" / "+(ROOMS-1);
+  const f=Math.max(0,G.p.hp/G.p.maxhp);
+  $("hpbar").style.width=(f*100)+"%";
+  $("hptxt").textContent=Math.max(0,G.p.hp)+" / "+G.p.maxhp;
+  $("shbar").style.width=(Math.min(1,G.fx.shield/50)*100)+"%";
+  $("shtxt").textContent=G.fx.shield>0?("щит "+G.fx.shield):"";
+  const mx=apMax();
+  if($("apwrap").children.length!==mx){ $("apwrap").innerHTML="";
+    for(let i=0;i<mx;i++) $("apwrap").appendChild(document.createElement("b")) }
+  [...$("apwrap").children].forEach((b,i)=>b.className=i<G.ap?"on":"");
+  $("stdmg").textContent=myDmg(); $("stpot").textContent=G.p.potions; $("stkill").textContent=G.p.kills;
+
+  const bs=[];
+  if(G.fx.bless>0)  bs.push(["good","благословение "+G.fx.bless]);
+  if(G.fx.haste>0)  bs.push(["good","спешка "+G.fx.haste]);
+  if(G.fx.shield>0) bs.push(["good","щит "+G.fx.shield]);
+  if(G.fx.curse>0)  bs.push(["bad","порча "+G.fx.curse]);
+  if(G.fx.dark>0)   bs.push(["bad","тьма "+G.fx.dark]);
+  if(G.fx.enrage>0) bs.push(["bad","ярость "+G.fx.enrage]);
+  $("buffs").innerHTML=bs.map(b=>'<span class="buff '+b[0]+'">'+b[1]+'</span>').join("");
+
+  const orb=(el,n,max)=>{ if(el.children.length!==max){el.innerHTML="";
+      for(let i=0;i<max;i++) el.appendChild(document.createElement("b"))}
+    [...el.children].forEach((b,i)=>b.className=i<n?"on":"") };
+  orb($("orbA"),G.manaA,MANA_MAX); orb($("orbD"),G.manaD,MANA_MAX);
+
+  if(G.foe.on){
+    $("foename").textContent=G.foe.name;
+    $("foedepth").textContent="глубина "+G.foe.depth;
+    $("foehp").style.width=(Math.max(0,G.foe.hp/(G.foe.maxhp||100))*100)+"%";
+    $("foehptxt").textContent=Math.max(0,G.foe.hp)+" / "+G.foe.maxhp;
+  }
+  $("dotme").style.left=(G.depth/(ROOMS-1)*100)+"%";
+  $("dotthem").style.left=(G.foe.depth/(ROOMS-1)*100)+"%";
+}
+
+function endGame(win){
+  G.won=true; push(true);
+  const c=$("endcard"); c.className="card "+(win?"win":"lose");
+  $("endttl").textContent = win?"КОСТОЛОМ ПАЛ":"ТЕБЯ ОПЕРЕДИЛИ";
+  $("endsub").textContent = win
+    ? "Ты дошёл первым. Ходов: "+G.turn+" · убито: "+G.p.kills
+    : (G.foe.name||"Соперник")+" добрался до логова раньше. Ходов у тебя: "+G.turn;
+  $("end").classList.remove("hidden");
+}
+
+/* ---------- ввод ---------- */
+addEventListener("keydown",e=>{
+  if(!G||$("start").classList.contains("hidden")===false) return;
+  const k=e.key.toLowerCase();
+  const M={w:[0,-1],s:[0,1],a:[-1,0],d:[1,0],
+           arrowup:[0,-1],arrowdown:[0,1],arrowleft:[-1,0],arrowright:[1,0],
+           k:[0,-1],j:[0,1],h2:[-1,0],l:[1,0]};
+  if(M[k]){e.preventDefault(); tryMove(...M[k]); return}
+  if(k===" "){e.preventDefault(); G.ap=Math.max(0,G.ap-1); afterAct(); return}
+  if(k==="enter"){e.preventDefault(); G.ap=0; endTurn(); push(); return}
+  if(k==="h"){e.preventDefault(); drink(); return}
+  if(k==="tab"){e.preventDefault(); showMap=!showMap; return}
+});
+
+/* ---------- старт ---------- */
+let pickSlot=null;
+document.querySelectorAll(".slot").forEach(el=>el.onclick=()=>{
+  document.querySelectorAll(".slot").forEach(o=>o.classList.remove("sel"));
+  el.classList.add("sel"); pickSlot=el.dataset.slot; check();
+});
+$("nick").oninput=check;
+function check(){ $("go").disabled = !(NET && pickSlot && $("nick").value.trim().length>0) }
+{ const s = HASH.get("slot") || location.hash.replace("#","");
+  if(s==="p1"||s==="p2") document.querySelector('.slot[data-slot="'+s+'"]').click() }
+
+connect(url=>{
+  $("netdot").classList.add("on");
+  $("gotxt").textContent="В ДАННЖ";
+  check();
+  console.log("brokers ok:",url);
+});
+
+$("go").onclick=()=>{
+  ME=$("nick").value.trim().slice(0,14); SLOT=pickSlot;
+  G=newGame(); recompute(); G.rx=G.p.x*TILE; G.ry=G.p.y*TILE;
+  NET.publish(BASE+"/p/"+SLOT, "", {retain:true});   // стереть свой хвост с прошлой партии
+  subscribe(); push(true);
+  $("start").classList.add("hidden");
+  log("Ты вошёл в данж. Логово в конце.","l-sys");
+  log("Мастера уже смотрят на тебя.","l-sys");
+};
+
+/* ---------- цикл ---------- */
+let prev=performance.now();
+(function loop(now){
+  const dt=Math.min(.05,(now-prev)/1000); prev=now;
+  if(G){
+    for(const [k,until] of [...G.locked]) if(G.turn>=until) G.locked.delete(k);
+    draw(dt); hud();
+  }
+  requestAnimationFrame(loop);
+})(prev);
+</script>
+</body>
+</html>
